@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}History - AI Document Translator{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto">
+    <div class="flex justify-between items-center mb-6">
+        <h1 class="text-2xl font-bold text-gray-900">Translation History</h1>
+        <a href="/" class="px-4 py-2 bg-blue-600 text-white rounded-md text-sm hover:bg-blue-700">New Translation</a>
+    </div>
+
+    {% if translations %}
+    <div class="bg-white shadow-md rounded-lg overflow-hidden">
+        <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+                <tr>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">File</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Languages</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Provider</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Score</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
+                    <th class="px-6 py-3"></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+                {% for t in translations %}
+                <tr class="hover:bg-gray-50">
+                    <td class="px-6 py-4 text-sm font-medium text-gray-900">{{ t.source_filename }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-500">{{ t.source_language }} &rarr; {{ t.target_language }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-500">{{ t.ai_provider }}</td>
+                    <td class="px-6 py-4 text-sm">
+                        {% if t.overall_score is not none %}
+                        <span class="px-2 py-1 rounded text-xs font-medium
+                            {% if t.overall_score >= 80 %}bg-green-100 text-green-800
+                            {% elif t.overall_score >= 60 %}bg-yellow-100 text-yellow-800
+                            {% else %}bg-red-100 text-red-800{% endif %}">
+                            {{ "%.1f"|format(t.overall_score) }}
+                        </span>
+                        {% else %}-{% endif %}
+                    </td>
+                    <td class="px-6 py-4">
+                        <span class="px-2 py-1 rounded-full text-xs font-medium
+                            {% if t.status == 'complete' %}bg-green-100 text-green-800
+                            {% elif t.status == 'failed' %}bg-red-100 text-red-800
+                            {% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                            {{ t.status }}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-sm text-gray-500">{{ t.created_at.strftime('%Y-%m-%d %H:%M') if t.created_at else '-' }}</td>
+                    <td class="px-6 py-4 text-right text-sm">
+                        <a href="/translations/{{ t.id }}" class="text-blue-600 hover:text-blue-800">View</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-center py-12 bg-white rounded-lg shadow-md">
+        <p class="text-gray-500">No translations yet.</p>
+        <a href="/" class="mt-4 inline-block text-blue-600 hover:text-blue-800">Start your first translation</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

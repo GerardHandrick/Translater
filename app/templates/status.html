@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+
+{% block title %}Translation Status - AI Document Translator{% endblock %}
+
+{% block content %}
+<div x-data="translationStatus('{{ translation.id }}')" x-init="startPolling()" class="max-w-4xl mx-auto">
+    <div class="bg-white rounded-lg shadow-md p-8">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-6">
+            <div>
+                <h1 class="text-2xl font-bold text-gray-900" x-text="data.source_filename">{{ translation.source_filename }}</h1>
+                <p class="text-sm text-gray-500 mt-1">
+                    <span x-text="data.source_language">{{ translation.source_language }}</span>
+                    &rarr;
+                    <span x-text="data.target_language">{{ translation.target_language }}</span>
+                    &middot;
+                    <span x-text="data.ai_provider">{{ translation.ai_provider }}</span> / <span x-text="data.ai_model">{{ translation.ai_model }}</span>
+                </p>
+            </div>
+            <div>
+                <span
+                    class="px-3 py-1 rounded-full text-sm font-medium"
+                    :class="{
+                        'bg-yellow-100 text-yellow-800': ['uploading','parsing','translating','scoring'].includes(data.status),
+                        'bg-green-100 text-green-800': data.status === 'complete',
+                        'bg-red-100 text-red-800': data.status === 'failed'
+                    }"
+                    x-text="data.status"
+                >{{ translation.status }}</span>
+            </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div x-show="data.status !== 'complete' && data.status !== 'failed'" class="mb-6">
+            <div class="flex justify-between text-sm text-gray-600 mb-1">
+                <span x-text="statusMessage()"></span>
+                <span x-text="Math.round(data.progress * 100) + '%'"></span>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-3">
+                <div class="bg-blue-600 h-3 rounded-full transition-all duration-500"
+                     :style="'width: ' + (data.progress * 100) + '%'"></div>
+            </div>
+        </div>
+
+        <!-- Completed: Score & Download -->
+        <template x-if="data.status === 'complete'">
+            <div>
+                <!-- Quality Score -->
+                <div class="mb-6 p-6 bg-gray-50 rounded-lg">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Quality Score</h2>
+                    <div class="flex items-center mb-4">
+                        <div class="text-4xl font-bold" :class="{
+                            'text-green-600': data.overall_score >= 80,
+                            'text-yellow-600': data.overall_score >= 60 && data.overall_score < 80,
+                            'text-red-600': data.overall_score < 60
+                        }">
+                            <span x-text="data.overall_score ? data.overall_score.toFixed(1) : 'N/A'"></span>
+                            <span class="text-lg text-gray-400">/ 100</span>
+                        </div>
+                    </div>
+                    <p class="text-sm text-gray-500" x-text="data.segment_count + ' segments translated'"></p>
+                </div>
+
+                <!-- Download Button -->
+                <a :href="'/api/translations/' + data.id + '/download'"
+                   class="inline-flex items-center px-6 py-3 bg-green-600 text-white font-medium rounded-md hover:bg-green-700 transition-colors">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    Download Translated Document
+                </a>
+            </div>
+        </template>
+
+        <!-- Failed: Error Message -->
+        <template x-if="data.status === 'failed'">
+            <div class="bg-red-50 border border-red-200 rounded-md p-4">
+                <p class="text-sm text-red-700" x-text="data.error_message || 'An unknown error occurred'"></p>
+                <button @click="retry()" class="mt-3 px-4 py-2 bg-red-600 text-white rounded-md text-sm hover:bg-red-700">
+                    Retry Translation
+                </button>
+            </div>
+        </template>
+
+        <!-- Segments Table -->
+        <div x-show="segments.length > 0" class="mt-8">
+            <h2 class="text-lg font-semibold text-gray-900 mb-4">Translation Segments</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Segment</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Original</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Translated</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Score</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+                        <template x-for="seg in segments" :key="seg.id">
+                            <tr>
+                                <td class="px-4 py-3 text-sm text-gray-500" x-text="seg.segment_key"></td>
+                                <td class="px-4 py-3 text-sm text-gray-900 max-w-xs truncate" x-text="seg.source_text"></td>
+                                <td class="px-4 py-3 text-sm text-gray-900 max-w-xs truncate" x-text="seg.translated_text || '-'"></td>
+                                <td class="px-4 py-3 text-sm">
+                                    <span
+                                        class="px-2 py-1 rounded text-xs font-medium"
+                                        :class="{
+                                            'bg-green-100 text-green-800': seg.score >= 80,
+                                            'bg-yellow-100 text-yellow-800': seg.score >= 60 && seg.score < 80,
+                                            'bg-red-100 text-red-800': seg.score !== null && seg.score < 60,
+                                            'bg-gray-100 text-gray-500': seg.score === null
+                                        }"
+                                        x-text="seg.score !== null ? seg.score.toFixed(1) : '-'"
+                                    ></span>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function translationStatus(id) {
+    return {
+        id: id,
+        data: {{ translation_json | safe }},
+        segments: [],
+        polling: null,
+
+        startPolling() {
+            this.fetchSegments();
+            if (['uploading', 'parsing', 'translating', 'scoring'].includes(this.data.status)) {
+                this.polling = setInterval(() => this.fetchStatus(), 2000);
+            }
+        },
+
+        async fetchStatus() {
+            try {
+                const resp = await fetch(`/api/translations/${this.id}`);
+                if (resp.ok) {
+                    this.data = await resp.json();
+                    if (this.data.status === 'complete' || this.data.status === 'failed') {
+                        clearInterval(this.polling);
+                        this.fetchSegments();
+                    }
+                }
+            } catch (e) {
+                console.error('Failed to fetch status:', e);
+            }
+        },
+
+        async fetchSegments() {
+            try {
+                const resp = await fetch(`/api/translations/${this.id}/segments`);
+                if (resp.ok) {
+                    this.segments = await resp.json();
+                }
+            } catch (e) {
+                console.error('Failed to fetch segments:', e);
+            }
+        },
+
+        async retry() {
+            try {
+                const resp = await fetch(`/api/translations/${this.id}/retry`, { method: 'POST' });
+                if (resp.ok) {
+                    this.data.status = 'translating';
+                    this.data.progress = 0;
+                    this.startPolling();
+                }
+            } catch (e) {
+                console.error('Retry failed:', e);
+            }
+        },
+
+        statusMessage() {
+            const messages = {
+                'uploading': 'Uploading file...',
+                'parsing': 'Extracting text from document...',
+                'translating': 'Translating segments...',
+                'scoring': 'Scoring translation quality...',
+            };
+            return messages[this.data.status] || 'Processing...';
+        }
+    };
+}
+</script>
+{% endblock %}
